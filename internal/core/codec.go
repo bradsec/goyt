@@ -223,15 +223,11 @@ func (d *Downloader) probeDurationSeconds(filePath string) float64 {
 }
 
 // buildConvertArgs builds ffmpeg arguments to transcode srcPath to H.264 + AAC
-// MP4 at dstPath, writing progress to progressFile. Uses a hardware H.264
-// encoder when available, otherwise libx264.
-func (d *Downloader) buildConvertArgs(srcPath, dstPath, progressFile string, media MediaInfo, toneMap bool, cap int) []string {
+// MP4 at dstPath with the given encoder, writing progress to progressFile.
+func (d *Downloader) buildConvertArgs(srcPath, dstPath, progressFile string, media MediaInfo, toneMap bool, cap int, encoder h264Encoder) []string {
 	args := []string{"-hide_banner", "-nostdin"}
 
-	hwAccel := d.getHardwareAcceleration()
-	if hwAccel != "" {
-		args = append(args, strings.Fields(hwAccel)...)
-	}
+	args = append(args, encoder.input...)
 	args = append(args, "-i", srcPath)
 	if cap <= 0 {
 		cap = 1080
@@ -254,18 +250,13 @@ func (d *Downloader) buildConvertArgs(srcPath, dstPath, progressFile string, med
 			filter = "zscale=" + toneMapChain + "," + filter
 		}
 	}
-	args = append(args, "-vf", filter)
+	args = append(args, "-vf", filter+encoder.filter)
 	if media.HDR && toneMap {
 		args = append(args, "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv")
 	}
 
-	vEncoder := "libx264"
-	if hwAccel != "" {
-		vEncoder = d.getHardwareEncoder()
-	}
+	args = append(args, encoder.output...)
 	args = append(args,
-		"-c:v", vEncoder, "-crf", "23", "-preset", "fast", "-profile:v", "main",
-		"-pix_fmt", "yuv420p",
 		"-c:a", "aac", "-b:a", "128k", "-ac", "2", "-ar", "44100",
 		"-movflags", "+faststart",
 		// Force the mp4 muxer: the temp output ends in ".mp4.tmp", so ffmpeg
@@ -353,7 +344,7 @@ func (d *Downloader) ConvertToH264AAC(
 		d.monitorFFmpegProgress(monitorCtx, progressFile, progressChan, download.ID, duration, true)
 	})
 
-	args := d.buildConvertArgs(src, tmpPath, progressFile, media, toneMap, download.CompatibilityCap)
+	args := d.buildConvertArgs(src, tmpPath, progressFile, media, toneMap, download.CompatibilityCap, d.selectEncoder(ctx, ffmpeg))
 	// #nosec G204 - ffmpeg path is resolved and validated above; other args are internal.
 	cmd := exec.CommandContext(ctx, ffmpeg, args...)
 	setupProcessGroup(cmd, download.ID)

@@ -7,7 +7,7 @@ import (
 
 func TestBuildConvertArgs(t *testing.T) {
 	d := NewDownloader("yt-dlp", "ffmpeg", "", false, false)
-	args := d.buildConvertArgs("/in/video.webm", "/in/video.mp4.tmp", "/tmp/prog.txt", MediaInfo{}, true, 1080)
+	args := d.buildConvertArgs("/in/video.webm", "/in/video.mp4.tmp", "/tmp/prog.txt", MediaInfo{}, true, 1080, softwareEncoder)
 
 	joined := strings.Join(args, " ")
 	mustContain := []string{
@@ -53,7 +53,7 @@ func TestConvertFilters(t *testing.T) {
 			if tc.name == "720p limit" {
 				cap = 720
 			}
-			args := d.buildConvertArgs("in", "out", "progress", tc.info, true, cap)
+			args := d.buildConvertArgs("in", "out", "progress", tc.info, true, cap, softwareEncoder)
 			joined := strings.Join(args, " ")
 			if !strings.Contains(joined, "-vf ") || !strings.Contains(joined, tc.wantScale) {
 				t.Fatalf("missing short-side scale: %v", args)
