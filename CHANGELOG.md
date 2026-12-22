@@ -5,6 +5,14 @@ versioning (CalVer): `YYYY.MM.DD`.
 
 ## [Unreleased]
 
+## [2026.12.22.3]
+
+### Fixed
+
+- Hardware encoding works with VAAPI, on whichever GPU supports it. Every VAAPI convert failed before.
+- NVIDIA and Quick Sync converts use a proper quality setting instead of ffmpeg's low default bitrate.
+- Hardware encoding is used only after a test encode succeeds; otherwise Convert uses software instead of failing.
+
 ## [2026.12.22.2]
 
 ### Fixed
