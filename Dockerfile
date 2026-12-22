@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # Build stage: compile CSS assets and the Go binary.
-FROM golang:1.27.3-alpine3.24 AS builder
+FROM golang:1.27.5-alpine3.25 AS builder
 RUN apk add --no-cache nodejs npm
 WORKDIR /app
 
@@ -28,9 +28,9 @@ RUN npm run build-assets \
         -o goyt ./cmd/goyt
 
 # Runtime stage.
-# Alpine 3.22 ships deno 2.x; older releases (3.20) only have deno 1.43, which
+# Alpine 3.22 and later ship deno 2.x; older releases (3.20) only have deno 1.43, which
 # yt-dlp rejects as unsupported for solving YouTube's nsig challenge.
-FROM alpine:3.24
+FROM alpine:3.25
 # ffmpeg: media muxing/conversion. python3: required by the yt-dlp zipapp the
 # updater downloads. deno: JavaScript runtime yt-dlp uses to solve YouTube's
 # nsig challenge (without it YouTube returns only image formats and downloads
