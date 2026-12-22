@@ -5,6 +5,12 @@ versioning (CalVer): `YYYY.MM.DD`.
 
 ## [Unreleased]
 
+## [2026.12.22.2]
+
+### Fixed
+
+- AAC and OGG audio downloads work. AAC is saved as `.m4a`, and OGG holds Vorbis audio.
+
 ## [2026.12.22.1]
 
 ### Security
