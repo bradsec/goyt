@@ -5,6 +5,12 @@ versioning (CalVer): `YYYY.MM.DD`.
 
 ## [Unreleased]
 
+## [2026.12.22.4]
+
+### Fixed
+
+- Media URLs without a scheme work, and the web UI shows server validation errors.
+
 ## [2026.12.22.3]
 
 ### Fixed
