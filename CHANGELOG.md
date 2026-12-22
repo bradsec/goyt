@@ -5,6 +5,29 @@ versioning (CalVer): `YYYY.MM.DD`.
 
 ## [Unreleased]
 
+## [2026.12.22]
+
+### Fixed
+
+- Convert no longer overwrites an unrelated MP4 that shares the video's name; the converted file is numbered instead.
+- Removing a video while it was converting could crash the server.
+- Converted videos show their new file size, and the final conversion pass shows "Finalizing file" as intended.
+- Delete reports a failure and keeps the entry when a file cannot be deleted, instead of dropping it from the list.
+- A download fails with a clear message when yt-dlp finishes without producing the file, instead of showing as completed.
+- Cancel, pause, and shutdown take effect while video details are still loading, and a late status update no longer undoes them.
+- Turning on automatic cleanup in settings works without a restart.
+- A damaged saved queue no longer stops goyt from starting or gets overwritten; it is kept as `.goyt_state.json.invalid`.
+- Saving settings can no longer leave a truncated `config.json` when the disk is full, and simultaneous settings and cookies changes no longer overwrite each other.
+- A slow older refresh no longer brings back a removed download or outdated progress.
+
+### Security
+
+- The metadata-address check also blocks the IPv4-mapped IPv6 form (`::ffff:169.254.169.254`).
+
+### Changed
+
+- Updated Go to 1.27.5, the Docker image to Alpine 3.25, and the frontend toolchain (TypeScript 7.1, Tailwind CSS 4.3.5, Puppeteer 26).
+
 ## [2026.10.30.1]
 
 ### Fixed
