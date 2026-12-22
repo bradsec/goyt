@@ -60,6 +60,15 @@ async function run() {
       record(`#${id} present`, present);
     }
 
+    // The form and the default-format setting must offer the same audio formats
+    await page.select('#type-select', 'audio');
+    const optionValues = (selector: string) => page.$$eval(`${selector} option`, (els) => els.map((el) => (el as HTMLOptionElement).value).join());
+    const audioFormats = await optionValues('#format-select');
+    record('audio formats offered', audioFormats === 'mp3,m4a,aac,ogg,wav,flac', audioFormats);
+    record('default audio formats match the form', await optionValues('#default_audio_format') === audioFormats);
+    await page.select('#type-select', 'video');
+    record('video formats restored', await optionValues('#format-select') === 'mp4,mkv,webm,avi');
+
     // Settings panel opens and exposes expected fields
     await page.click('#settings-toggle');
     await page.waitForSelector('#settings-panel.show', { timeout: 5000 });

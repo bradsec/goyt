@@ -13,7 +13,7 @@ A self-hosted, cross-platform web interface for yt-dlp, written in Go. Download 
 
 ## Features
 
-- **Multi-format downloads**: MP4, MKV, WebM, AVI video and MP3, M4A, WAV, FLAC audio
+- **Multi-format downloads**: MP4, MKV, WebM, AVI video and MP3, M4A, AAC, OGG, WAV, FLAC audio
 - **Download options**: For video, Intake offers **Video quality** (Highest available, 4K, 1440p, 1080p, 720p, 480p, 360p, Smallest size), **Video range** (SDR, or HDR when available), **Audio quality** (Stereo, or Surround with 5.1 when the site offers it) and **Format**. For audio only, it shows **Audio quality** and **Format**. Unavailable choices fall back to stereo SDR. Compatibility mode always uses stereo SDR for video. WebM keeps surround only for Opus tracks, and MP3 is always stereo; use MP4, MKV, M4A, FLAC or WAV for 5.1
 - **Fast by default**: Video is remuxed into the chosen container without re-encoding; optional H.264 + AAC transcode for older devices
 - **Best available resolution**: MP4 and WebM selection prioritizes resolution, then prefers compatible source codecs at the same resolution. Higher-resolution MP4 downloads can contain VP9 or AV1 video. Enable compatibility mode to prefer direct H.264 + AAC SDR at 1080p or lower, with conversion when needed
@@ -215,7 +215,7 @@ Login attempts are limited to 10 per minute per client IP. State-changing API re
   ```json
   {"url": "https://www.youtube.com/watch?v=...", "type": "video", "quality": "best", "format": "mp4", "audio": "surround", "range": "hdr"}
   ```
-  `type` is `video` or `audio`. `quality` is `best` (Highest available), `4k`, `2k`, `1080p`, `720p`, `480p`, `360p` or `worst`; audio downloads ignore it. `format` is `mp4`, `mkv`, `webm` or `avi` for video, and `mp3`, `m4a`, `wav` or `flac` for audio. Optional `audio` is `stereo` (default) or `surround`: surround picks a 5.1 source when one exists and keeps it for MP4, MKV, M4A, FLAC and WAV, while MP3 is always stereo. Optional `range` is `sdr` (default) or `hdr` and applies to video only. Compatibility mode forces stereo SDR for video. Invalid values return `400`
+  `type` is `video` or `audio`. `quality` is `best` (Highest available), `4k`, `2k`, `1080p`, `720p`, `480p`, `360p` or `worst`; audio downloads ignore it. `format` is `mp4`, `mkv`, `webm` or `avi` for video, and `mp3`, `m4a`, `aac`, `ogg`, `wav` or `flac` for audio. `aac` is saved as `.m4a`, and `ogg` holds Vorbis audio. Optional `audio` is `stereo` (default) or `surround`: surround picks a 5.1 source when one exists and keeps it for MP4, MKV, M4A, FLAC and WAV, while MP3 is always stereo. Optional `range` is `sdr` (default) or `hdr` and applies to video only. Compatibility mode forces stereo SDR for video. Invalid values return `400`
 - `POST /api/validate` - Validate URL and detect playlists
 
 ### Download Management

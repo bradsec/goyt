@@ -241,6 +241,8 @@ class goytApp {
       audio: [
         { value: 'mp3', label: 'MP3' },
         { value: 'm4a', label: 'M4A' },
+        { value: 'aac', label: 'AAC (M4A)' },
+        { value: 'ogg', label: 'OGG' },
         { value: 'wav', label: 'WAV' },
         { value: 'flac', label: 'FLAC' }
       ]

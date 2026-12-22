@@ -286,7 +286,7 @@ func (d *Downloader) Download(
 	}()
 
 	// The sanitized title is a basename, including any dotted suffix.
-	download.Filename += "." + req.Format
+	download.Filename += "." + OutputExtension(req.Type, req.Format)
 
 	download.OutputPath = filepath.Join(req.OutputDir, download.Filename)
 	if utils.VerboseLogging {
@@ -415,6 +415,14 @@ func (d *Downloader) Download(
 
 	log.Printf("[DOWNLOAD] %s: yt-dlp process completed", download.ID)
 
+	// yt-dlp appends .ogg to a literal name when it converts to Vorbis.
+	if req.Type == AudioDownload && req.Format == "ogg" {
+		converted := download.OutputPath + ".ogg"
+		if err := os.Rename(converted, download.OutputPath); err != nil && !os.IsNotExist(err) {
+			log.Printf("[DOWNLOAD] %s: Could not rename %s: %v", download.ID, converted, err)
+		}
+	}
+
 	// Verify only the output assigned to this download, never another directory entry.
 	if d.findDownloadedFile(req.OutputDir, download.Filename) == "" {
 		download.Status = StatusFailed
@@ -432,6 +440,15 @@ func (d *Downloader) Download(
 	log.Printf("[DOWNLOAD] %s: Download completed successfully - %s", download.ID, download.Title)
 
 	return download, nil
+}
+
+// OutputExtension returns the file extension a requested format is saved with.
+// AAC audio is stored in an M4A container.
+func OutputExtension(downloadType DownloadType, format string) string {
+	if downloadType == AudioDownload && format == "aac" {
+		return "m4a"
+	}
+	return format
 }
 
 // findDownloadedFile checks the exact output filename assigned to a download.
@@ -496,7 +513,12 @@ func (d *Downloader) buildYtDlpArgs(req DownloadRequest, download *Download) []s
 
 	if req.Type == AudioDownload {
 		args = append(args, "--extract-audio")
-		args = append(args, "--audio-format", req.Format)
+		// "ogg" is not a yt-dlp format name; it calls that output vorbis.
+		audioFormat := OutputExtension(req.Type, req.Format)
+		if audioFormat == "ogg" {
+			audioFormat = "vorbis"
+		}
+		args = append(args, "--audio-format", audioFormat)
 
 		// Let yt-dlp choose the best audio format naturally
 		// This allows it to optimize and avoid unnecessary post-processing
@@ -782,10 +804,13 @@ func (d *Downloader) buildAudioFFmpegArgs(format string, progressFile string, su
 		// VBR quality 2 (very good quality), standard sample rate
 		return fmt.Sprintf("-c:a libmp3lame -q:a 2 -ac 2 -ar 44100 %s", baseArgs)
 
-	case "m4a":
+	case "m4a", "aac":
 		// Optimized AAC - good quality, faster encoding
 		// Lower bitrate but still good quality, standard sample rate
 		return fmt.Sprintf("-c:a aac -b:a %s %s-ar 44100 %s", aacRate, channels, baseArgs)
+
+	case "ogg":
+		return fmt.Sprintf("-c:a libvorbis -q:a 5 %s-ar 44100 %s", channels, baseArgs)
 
 	case "wav":
 		// Standard WAV - no unnecessary processing

@@ -1439,7 +1439,7 @@ func (dm *DownloadManager) checkFileExists(req core.DownloadRequest) string {
 	}
 
 	// Determine expected file extension
-	expectedExt := "." + req.Format
+	expectedExt := "." + core.OutputExtension(req.Type, req.Format)
 	if compatibility && req.Type == core.VideoDownload {
 		expectedExt = ".mp4"
 	}

@@ -35,19 +35,7 @@ export class UIManager {
     init() {
         this.createNotificationContainer();
         this.setupAccordions();
-        this.setupFormBehavior();
         this.updateConnectionStatus(true);
-    }
-    setupFormBehavior() {
-        // Handle type selector change to update format options
-        const typeSelect = document.querySelector('#type-select');
-        if (typeSelect) {
-            typeSelect.addEventListener('change', (event) => {
-                if (event.target instanceof HTMLSelectElement) {
-                    this.updateFormatOptions(event.target.value);
-                }
-            });
-        }
     }
     // Notification system
     createNotificationContainer() {
@@ -370,7 +358,7 @@ export class UIManager {
                     rangeSelect.value = stringProperty(config, 'default_video_range') || 'sdr';
                 if (formatSelect) {
                     // Update format options first based on type
-                    this.updateFormatOptions('video');
+                    this.showVideoFormats();
                     formatSelect.value = stringProperty(config, 'default_video_format') || 'mp4';
                 }
             }
@@ -399,47 +387,24 @@ export class UIManager {
             form.reset();
         }
     }
-    updateFormatOptions(type) {
+    showVideoFormats() {
         const formatSelect = document.querySelector('#format-select');
         if (!formatSelect)
             return;
-        // Clear existing options
+        const videoFormats = [
+            { value: 'mp4', text: 'MP4' },
+            { value: 'mkv', text: 'MKV' },
+            { value: 'webm', text: 'WebM' },
+            { value: 'avi', text: 'AVI' }
+        ];
         formatSelect.innerHTML = '';
-        if (type === 'audio') {
-            // Audio format options
-            const audioFormats = [
-                { value: 'mp3', text: 'MP3' },
-                { value: 'aac', text: 'AAC' },
-                { value: 'flac', text: 'FLAC' },
-                { value: 'wav', text: 'WAV' },
-                { value: 'ogg', text: 'OGG' }
-            ];
-            audioFormats.forEach(format => {
-                const option = document.createElement('option');
-                option.value = format.value;
-                option.textContent = format.text;
-                formatSelect.appendChild(option);
-            });
-            // Set default to mp3 for audio
-            formatSelect.value = 'mp3';
-        }
-        else {
-            // Video format options
-            const videoFormats = [
-                { value: 'mp4', text: 'MP4' },
-                { value: 'mkv', text: 'MKV' },
-                { value: 'webm', text: 'WebM' },
-                { value: 'avi', text: 'AVI' }
-            ];
-            videoFormats.forEach(format => {
-                const option = document.createElement('option');
-                option.value = format.value;
-                option.textContent = format.text;
-                formatSelect.appendChild(option);
-            });
-            // Set default to mp4 for video
-            formatSelect.value = 'mp4';
-        }
+        videoFormats.forEach(format => {
+            const option = document.createElement('option');
+            option.value = format.value;
+            option.textContent = format.text;
+            formatSelect.appendChild(option);
+        });
+        formatSelect.value = 'mp4';
     }
     // Loading states
     setLoading(elementId, isLoading, loadingText = 'Loading...') {
