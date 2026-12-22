@@ -1,8 +1,8 @@
 # goyt
 
 [![Release](https://img.shields.io/github/v/release/bradsec/goyt?label=release)](https://github.com/bradsec/goyt/releases/latest)
-[![Quality](https://github.com/bradsec/goyt/actions/workflows/quality.yml/badge.svg?branch=main)](https://github.com/bradsec/goyt/actions/workflows/quality.yml)
-[![Release build](https://github.com/bradsec/goyt/actions/workflows/release.yml/badge.svg)](https://github.com/bradsec/goyt/actions/workflows/release.yml)
+[![Tests](https://img.shields.io/github/actions/workflow/status/bradsec/goyt/quality.yml?branch=main&label=tests)](https://github.com/bradsec/goyt/actions/workflows/quality.yml)
+[![Build](https://img.shields.io/github/actions/workflow/status/bradsec/goyt/release.yml?label=build)](https://github.com/bradsec/goyt/actions/workflows/release.yml)
 [![Go version](https://img.shields.io/github/go-mod/go-version/bradsec/goyt)](go.mod)
 [![License: MIT](https://img.shields.io/github/license/bradsec/goyt)](LICENSE)
 [![Container image](https://img.shields.io/badge/ghcr.io-bradsec%2Fgoyt-blue?logo=docker)](https://github.com/bradsec/goyt/pkgs/container/goyt)
