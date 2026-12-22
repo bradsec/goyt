@@ -153,6 +153,12 @@ func replaceFile(path string, data []byte) error {
 	}
 	defer os.Remove(tmp.Name()) // no-op once renamed
 
+	// Set mode and owner through the open file: by name, another user with
+	// write access to the directory could swap in a link first.
+	var ownerErr error
+	if info, statErr := os.Stat(path); statErr == nil {
+		ownerErr = errors.Join(tmp.Chmod(info.Mode().Perm()), copyOwner(tmp, info))
+	}
 	_, err = tmp.Write(data)
 	if err == nil {
 		err = tmp.Sync()
@@ -161,9 +167,7 @@ func replaceFile(path string, data []byte) error {
 		return err
 	}
 
-	if info, statErr := os.Stat(path); statErr == nil {
-		err = errors.Join(os.Chmod(tmp.Name(), info.Mode().Perm()), copyOwner(tmp.Name(), info))
-	}
+	err = ownerErr
 	if err == nil {
 		err = os.Rename(tmp.Name(), path)
 	}

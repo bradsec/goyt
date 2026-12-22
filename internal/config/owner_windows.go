@@ -2,4 +2,4 @@ package config
 
 import "os"
 
-func copyOwner(string, os.FileInfo) error { return nil }
+func copyOwner(*os.File, os.FileInfo) error { return nil }

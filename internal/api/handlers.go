@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -42,29 +41,6 @@ const (
 // ("%", "(", ")", "/") that would allow path traversal or argument injection
 // (finding DL-1). yt-dlp/ffmpeg reject any token that is not a real format.
 var safeTokenRe = regexp.MustCompile(`^[a-zA-Z0-9]{1,10}$`)
-
-// blockedDownloadHost reports whether a download target should be refused to
-// limit SSRF. It blocks loopback, the unspecified address, and the cloud
-// instance-metadata endpoints by literal host. Hostnames that resolve to those
-// addresses via DNS are not caught here; yt-dlp resolves the name itself, so
-// this is a best-effort guard against the obvious internal targets, not a
-// complete SSRF defense (finding API-3).
-func blockedDownloadHost(host string) bool {
-	host = strings.ToLower(strings.TrimSuffix(host, "."))
-	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
-		return true
-	}
-	ip := net.ParseIP(host)
-	if ip == nil {
-		return false
-	}
-	if ip.IsLoopback() || ip.IsUnspecified() {
-		return true
-	}
-	// Cloud instance-metadata service addresses.
-	// Equal also matches the IPv4-mapped form, ::ffff:169.254.169.254.
-	return ip.Equal(net.IPv4(169, 254, 169, 254)) || ip.Equal(net.ParseIP("fd00:ec2::254"))
-}
 
 // maxBodyBytes caps JSON request bodies to guard against memory-exhaustion DoS.
 const maxBodyBytes = 1 << 20 // 1 MiB
@@ -145,7 +121,7 @@ func decodeDownloadRequest(w http.ResponseWriter, r *http.Request) (downloadRequ
 		WriteValidationError(w, "URL must be a valid http or https address")
 		return req, false
 	}
-	if blockedDownloadHost(parsed.Hostname()) {
+	if core.BlockedDownloadHost(parsed.Hostname()) {
 		WriteValidationError(w, "URL host is not allowed")
 		return req, false
 	}

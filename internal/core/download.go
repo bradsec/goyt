@@ -9,6 +9,7 @@ import (
 	"io"
 	"log"
 	"math"
+	neturl "net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -529,7 +530,7 @@ func (d *Downloader) buildYtDlpArgs(req DownloadRequest, download *Download) []s
 	}
 
 	// Add URL
-	args = append(args, req.URL)
+	args = append(args, "--", req.URL)
 
 	return args
 }
@@ -650,7 +651,7 @@ func (d *Downloader) getSelectedInfo(ctx context.Context, req DownloadRequest) (
 	defer cancel()
 	args := append(d.cookieArgs(), d.jsRuntimeArgs()...)
 	args = append(args, d.selectionArgs(req)...)
-	args = append(args, "--dump-json", "--no-warnings", "--no-playlist", req.URL)
+	args = append(args, "--dump-json", "--no-warnings", "--no-playlist", "--", req.URL)
 	out, err := d.ytDlpOutput(ctx, "metadata", args)
 	if err != nil {
 		return "", MediaInfo{}, err
@@ -1852,7 +1853,7 @@ func (d *Downloader) GetVideoInfo(url string) (*VideoInfo, error) {
 	defer cancel()
 
 	infoArgs := append(d.cookieArgs(), d.jsRuntimeArgs()...)
-	infoArgs = append(infoArgs, "--get-title", "--get-filename", "--no-warnings", "--no-playlist", url)
+	infoArgs = append(infoArgs, "--get-title", "--get-filename", "--no-warnings", "--no-playlist", "--", url)
 	output, err := d.ytDlpOutput(ctx, "metadata", infoArgs)
 	if err != nil {
 		log.Printf("[INFO] Failed to get video info for %s: %v", url, err)
@@ -1915,7 +1916,7 @@ func (d *Downloader) GetPlaylistItems(url string) ([]PlaylistItem, error) {
 
 	// Use yt-dlp to extract playlist info in JSON format
 	enumArgs := append(d.cookieArgs(), d.jsRuntimeArgs()...)
-	enumArgs = append(enumArgs, "--flat-playlist", "--dump-json", "--no-warnings", url)
+	enumArgs = append(enumArgs, "--flat-playlist", "--dump-json", "--no-warnings", "--", url)
 	output, err := d.ytDlpOutput(ctx, "playlist", enumArgs)
 	if err != nil {
 		utils.LogError("[PLAYLIST] Failed to get playlist items for %s: %v", url, err)
@@ -1942,6 +1943,12 @@ func (d *Downloader) GetPlaylistItems(url string) ([]PlaylistItem, error) {
 			if utils.VerboseLogging {
 				utils.LogDebugf("[PLAYLIST] Failed to parse JSON line: %s, error: %v", line, err)
 			}
+			continue
+		}
+
+		// Entries are remote input and skip the check on the submitted URL.
+		if parsed, err := neturl.Parse(entry.URL); err != nil || BlockedDownloadHost(parsed.Hostname()) {
+			utils.LogInfo("[PLAYLIST] Skipping entry %q: URL is not allowed", entry.ID)
 			continue
 		}
 
