@@ -1,11 +1,49 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 )
+
+func TestDecodeDownloadRequestURL(t *testing.T) {
+	cases := []struct {
+		name, input, want string
+		ok                bool
+	}{
+		{"youtube", "youtube.com/watch?v=x", "https://youtube.com/watch?v=x", true},
+		{"www", "www.youtube.com/watch?v=x", "https://www.youtube.com/watch?v=x", true},
+		{"port", "youtube.com:443/watch?v=x", "https://youtube.com:443/watch?v=x", true},
+		{"nested scheme", "example.com/?u=https://a.b", "https://example.com/?u=https://a.b", true},
+		{"whitespace", "  youtube.com/watch?v=x  ", "https://youtube.com/watch?v=x", true},
+		{"http", "http://example.com/x", "http://example.com/x", true},
+		{"https", "https://example.com/x", "https://example.com/x", true},
+		{"file path", "file:/etc/passwd", "", false},
+		{"file scheme", "file:///etc/passwd", "", false},
+		{"ftp", "ftp://example.com", "", false},
+		{"mailto", "mailto:a@b.com", "", false},
+		{"javascript", "javascript:alert(1)", "", false},
+		{"bare word", "hello", "", false},
+		{"loopback", "127.0.0.1/x", "", false},
+		{"metadata", "169.254.169.254/latest", "", false},
+		{"localhost", "localhost:3000", "", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := httptest.NewRequest(http.MethodPost, "/api/validate", strings.NewReader(fmt.Sprintf(`{"url":%q}`, tc.input)))
+			w := httptest.NewRecorder()
+			req, ok := decodeDownloadRequest(w, r)
+			if ok != tc.ok || (ok && req.URL != tc.want) {
+				t.Errorf("ok=%v, URL=%q, status=%d; want ok=%v, URL=%q", ok, req.URL, w.Code, tc.ok, tc.want)
+			}
+			if !tc.ok && w.Code != http.StatusBadRequest {
+				t.Errorf("status=%d, want 400", w.Code)
+			}
+		})
+	}
+}
 
 // TestDecodeDownloadRequestValidation covers the format/quality/type allowlists
 // added to block path traversal and argument injection through req.Format

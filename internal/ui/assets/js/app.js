@@ -172,12 +172,16 @@ class goytApp {
             // links, where playlist enumeration can be slow), tell the user instead
             // of clearing the panel silently, and allow the download attempt anyway
             // (the server validates the request again).
-            const message = error instanceof Error && error.message === 'Request timed out'
-                ? 'Validation timed out (slow network). You can still try the download.'
-                : 'Could not validate the URL. You can still try the download.';
+            const validationError = error instanceof Error && 'status' in error && error.status === 400 &&
+                'code' in error && error.code === 'VALIDATION_ERROR';
+            const message = validationError
+                ? error.message
+                : error instanceof Error && error.message === 'Request timed out'
+                    ? 'Validation timed out (slow network). You can still try the download.'
+                    : 'Could not validate the URL. You can still try the download.';
             this.uiManager.showUrlValidationWarning(message);
             if (submitButton) {
-                submitButton.disabled = false;
+                submitButton.disabled = validationError;
             }
         }
     }

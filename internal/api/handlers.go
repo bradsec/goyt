@@ -41,6 +41,7 @@ const (
 // ("%", "(", ")", "/") that would allow path traversal or argument injection
 // (finding DL-1). yt-dlp/ffmpeg reject any token that is not a real format.
 var safeTokenRe = regexp.MustCompile(`^[a-zA-Z0-9]{1,10}$`)
+var urlSchemeRe = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9+.-]*://`)
 
 // maxBodyBytes caps JSON request bodies to guard against memory-exhaustion DoS.
 const maxBodyBytes = 1 << 20 // 1 MiB
@@ -112,12 +113,18 @@ func decodeDownloadRequest(w http.ResponseWriter, r *http.Request) (downloadRequ
 		WriteValidationError(w, "Invalid JSON format in request body")
 		return req, false
 	}
+	req.URL = strings.TrimSpace(req.URL)
 	if req.URL == "" {
 		WriteValidationError(w, "URL is required")
 		return req, false
 	}
+	schemeless := !urlSchemeRe.MatchString(req.URL)
+	if schemeless {
+		req.URL = "https://" + req.URL
+	}
 	parsed, err := url.Parse(req.URL)
-	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" ||
+		(schemeless && (!strings.Contains(parsed.Hostname(), ".") || parsed.User != nil)) {
 		WriteValidationError(w, "URL must be a valid http or https address")
 		return req, false
 	}
