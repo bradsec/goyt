@@ -5,6 +5,13 @@ versioning (CalVer): `YYYY.MM.DD`.
 
 ## [Unreleased]
 
+## [2026.12.22.1]
+
+### Security
+
+- A malicious playlist entry can no longer pass options to yt-dlp, and entries pointing at local or metadata addresses are skipped.
+- Saving settings sets the config file's owner through the open file, closing a symlink race when run as root.
+
 ## [2026.12.22]
 
 ### Fixed
