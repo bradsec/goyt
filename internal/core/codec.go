@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -174,14 +175,6 @@ func (d *Downloader) ffprobePath() string {
 	return filepath.Join(dir, name)
 }
 
-// ProbeCodecs returns the first video and audio codec names of a media file,
-// lowercased (e.g. "h264","aac"). A probe failure is returned as an error; the
-// caller decides whether to treat it as fatal.
-func (d *Downloader) ProbeCodecs(filePath string) (video, audio string, err error) {
-	info, err := d.ProbeMedia(filePath)
-	return info.VideoCodec, info.AudioCodec, err
-}
-
 // ProbeMedia returns codec and final quality labels from the media file.
 func (d *Downloader) ProbeMedia(filePath string) (MediaInfo, error) {
 	probe, err := resolveExecutable(d.ffprobePath())
@@ -284,6 +277,32 @@ func (d *Downloader) buildConvertArgs(srcPath, dstPath, progressFile string, med
 	return args
 }
 
+// reserveOutputPath creates an empty "<base>.mp4" for the caller to rename
+// onto, numbering the name when another file already has it. Creating the file
+// stops concurrent converts from choosing the same name.
+func reserveOutputPath(dir, base string) (string, error) {
+	for n := 1; n <= 1000; n++ {
+		name := base + ".mp4"
+		if n > 1 {
+			name = fmt.Sprintf("%s (%d).mp4", base, n)
+		}
+		path := filepath.Join(dir, name)
+		file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) //nolint:gosec // dir and base come from the source file
+		if errors.Is(err, os.ErrExist) {
+			continue
+		}
+		if err != nil {
+			return "", fmt.Errorf("failed to reserve converted file name: %w", err)
+		}
+		if err := file.Close(); err != nil {
+			_ = os.Remove(path)
+			return "", fmt.Errorf("failed to reserve converted file name: %w", err)
+		}
+		return path, nil
+	}
+	return "", fmt.Errorf("no free file name for converted %q", base)
+}
+
 // ConvertToH264AAC transcodes download.OutputPath to H.264 + AAC MP4, replacing
 // the original on success. The new path (always .mp4) is returned. Progress is
 // streamed via the existing ffmpeg progress-file monitor. The original file is
@@ -304,12 +323,11 @@ func (d *Downloader) ConvertToH264AAC(
 
 	dir := filepath.Dir(src)
 	base := strings.TrimSuffix(filepath.Base(src), filepath.Ext(src))
-	finalPath := filepath.Join(dir, base+".mp4")
-	tmpPath := filepath.Join(dir, "."+base+".convert.mp4.tmp")
+	// Named by ID: two sources can share a basename.
+	tmpPath := filepath.Join(dir, "."+download.ID+".convert.mp4.tmp")
 	_ = os.Remove(tmpPath)
 
 	progressFile := filepath.Join(os.TempDir(), fmt.Sprintf("goyt_convert_%s.txt", download.ID))
-	download.ProgressFile = progressFile
 	media, err := d.ProbeMedia(src)
 	if err != nil {
 		return "", fmt.Errorf("probe source before convert: %w", err)
@@ -348,8 +366,18 @@ func (d *Downloader) ConvertToH264AAC(
 		return "", fmt.Errorf("ffmpeg convert failed: %w", err)
 	}
 
+	finalPath := src
+	if filepath.Ext(src) != ".mp4" {
+		if finalPath, err = reserveOutputPath(dir, base); err != nil {
+			_ = os.Remove(tmpPath)
+			return "", err
+		}
+	}
 	if err := os.Rename(tmpPath, finalPath); err != nil {
 		_ = os.Remove(tmpPath)
+		if finalPath != src {
+			_ = os.Remove(finalPath)
+		}
 		return "", fmt.Errorf("failed to place converted file: %w", err)
 	}
 	if finalPath != src {

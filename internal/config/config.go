@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -130,10 +131,45 @@ func (c *Config) Save(configPath string) error {
 		return fmt.Errorf("failed to create config directory: %w", err)
 	}
 
-	if err := os.WriteFile(configPath, data, 0600); err != nil {
+	if err := replaceFile(configPath, data); err != nil {
 		return fmt.Errorf("failed to write config file: %w", err)
 	}
 
+	return nil
+}
+
+// replaceFile swaps in new contents with a rename, so a full disk or a crash
+// cannot leave a truncated config. It writes in place where a rename is not
+// possible: a bind-mounted file, a read-only directory, or another owner.
+func replaceFile(path string, data []byte) error {
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		path = resolved
+	} else if info, lerr := os.Lstat(path); lerr == nil && info.Mode()&os.ModeSymlink != 0 {
+		return os.WriteFile(path, data, 0600) // dangling link: create its target
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".goyt-config-*.tmp")
+	if err != nil {
+		return os.WriteFile(path, data, 0600)
+	}
+	defer os.Remove(tmp.Name()) // no-op once renamed
+
+	_, err = tmp.Write(data)
+	if err == nil {
+		err = tmp.Sync()
+	}
+	if err = errors.Join(err, tmp.Close()); err != nil {
+		return err
+	}
+
+	if info, statErr := os.Stat(path); statErr == nil {
+		err = errors.Join(os.Chmod(tmp.Name(), info.Mode().Perm()), copyOwner(tmp.Name(), info))
+	}
+	if err == nil {
+		err = os.Rename(tmp.Name(), path)
+	}
+	if err != nil {
+		return os.WriteFile(path, data, 0600)
+	}
 	return nil
 }
 

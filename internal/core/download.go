@@ -222,7 +222,12 @@ func (d *Downloader) Download(
 	utils.LogInfo("[DOWNLOAD] %s: Added to queue - %s (%s %s)", download.ID, req.URL, req.Type, req.Format)
 
 	// Try to get video info first (non-blocking)
-	title, quality, err := d.getSelectedInfo(req)
+	title, quality, err := d.getSelectedInfo(ctx, req)
+	if ctx.Err() == context.Canceled {
+		utils.LogInfo("[DOWNLOAD] %s: Download canceled", download.ID)
+		download.Status = StatusCanceled
+		return download, nil
+	}
 	if err != nil {
 		if utils.VerboseLogging {
 			utils.LogDebugf("[DOWNLOAD] %s: Could not get video info, will extract during download", download.ID)
@@ -411,13 +416,13 @@ func (d *Downloader) Download(
 
 	// Verify only the output assigned to this download, never another directory entry.
 	if d.findDownloadedFile(req.OutputDir, download.Filename) == "" {
-		log.Printf("[DOWNLOAD] %s: Warning - could not locate downloaded file in %s", download.ID, req.OutputDir)
+		download.Status = StatusFailed
+		download.Error = "yt-dlp finished without producing the expected file"
+		log.Printf("[DOWNLOAD] %s: No output file at %s", download.ID, download.OutputPath)
+		return download, fmt.Errorf("download failed: %s", download.Error)
 	}
-
-	if download.OutputPath != "" {
-		if info, statErr := os.Stat(download.OutputPath); statErr == nil {
-			download.FileSize = info.Size()
-		}
+	if info, statErr := os.Stat(download.OutputPath); statErr == nil {
+		download.FileSize = info.Size()
 	}
 
 	download.Status = StatusCompleted
@@ -623,22 +628,30 @@ func parseSelectedInfo(out []byte) (string, MediaInfo, error) {
 	return selected.Title, info, nil
 }
 
-func (d *Downloader) getSelectedInfo(req DownloadRequest) (string, MediaInfo, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), d.videoInfoTimeout)
-	defer cancel()
-	path := d.ytDlpPath
-	if !filepath.IsAbs(path) {
-		if wd, err := os.Getwd(); err == nil {
-			path = filepath.Join(wd, path)
-		}
+// ytDlpOutput runs yt-dlp for a metadata query and returns its stdout. The
+// process group is killed with ctx: a surviving child (e.g. the JavaScript
+// runtime) would hold stdout open and block the caller past its timeout.
+func (d *Downloader) ytDlpOutput(ctx context.Context, label string, args []string) ([]byte, error) {
+	path, err := filepath.Abs(d.ytDlpPath)
+	if err != nil {
+		return nil, fmt.Errorf("invalid yt-dlp path: %w", err)
 	}
 	if err := utils.ValidateExecutablePath(path); err != nil {
-		return "", MediaInfo{}, fmt.Errorf("invalid yt-dlp path: %w", err)
+		return nil, fmt.Errorf("invalid yt-dlp path: %w", err)
 	}
+	cmd := exec.CommandContext(ctx, path, args...)
+	setupProcessGroup(cmd, label)
+	cmd.WaitDelay = 2 * time.Second
+	return cmd.Output()
+}
+
+func (d *Downloader) getSelectedInfo(ctx context.Context, req DownloadRequest) (string, MediaInfo, error) {
+	ctx, cancel := context.WithTimeout(ctx, d.videoInfoTimeout)
+	defer cancel()
 	args := append(d.cookieArgs(), d.jsRuntimeArgs()...)
 	args = append(args, d.selectionArgs(req)...)
 	args = append(args, "--dump-json", "--no-warnings", "--no-playlist", req.URL)
-	out, err := exec.CommandContext(ctx, path, args...).Output()
+	out, err := d.ytDlpOutput(ctx, "metadata", args)
 	if err != nil {
 		return "", MediaInfo{}, err
 	}
@@ -1838,24 +1851,9 @@ func (d *Downloader) GetVideoInfo(url string) (*VideoInfo, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), d.videoInfoTimeout)
 	defer cancel()
 
-	// Resolve yt-dlp path to absolute path
-	ytDlpAbsPath := d.ytDlpPath
-	if !filepath.IsAbs(ytDlpAbsPath) {
-		if wd, err := os.Getwd(); err == nil {
-			ytDlpAbsPath = filepath.Join(wd, ytDlpAbsPath)
-		}
-	}
-
-	// Validate yt-dlp path before executing (fixes G204)
-	if err := utils.ValidateExecutablePath(ytDlpAbsPath); err != nil {
-		log.Printf("[INFO] Invalid yt-dlp path: %v", err)
-		return nil, fmt.Errorf("invalid yt-dlp path: %w", err)
-	}
-
 	infoArgs := append(d.cookieArgs(), d.jsRuntimeArgs()...)
 	infoArgs = append(infoArgs, "--get-title", "--get-filename", "--no-warnings", "--no-playlist", url)
-	cmd := exec.CommandContext(ctx, ytDlpAbsPath, infoArgs...)
-	output, err := cmd.Output()
+	output, err := d.ytDlpOutput(ctx, "metadata", infoArgs)
 	if err != nil {
 		log.Printf("[INFO] Failed to get video info for %s: %v", url, err)
 		// Check if it's a timeout error
@@ -1907,84 +1905,6 @@ func (d *Downloader) IsPlaylistURL(url string) bool {
 	return strings.Contains(url, "list=") || strings.Contains(url, "playlist?")
 }
 
-// GetPlaylistItemsWithLimit extracts a limited number of items from a playlist for validation
-func (d *Downloader) GetPlaylistItemsWithLimit(url string, limit int) ([]PlaylistItem, error) {
-	if utils.VerboseLogging {
-		utils.LogDebugf("[PLAYLIST] Getting first %d playlist items for URL: %s", limit, url)
-	}
-
-	// Create a context with shorter timeout for validation
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
-
-	// Use yt-dlp to extract playlist info in JSON format with limit
-	args := d.cookieArgs()
-	args = append(args, d.jsRuntimeArgs()...)
-	args = append(args,
-		"--flat-playlist",
-		"--dump-json",
-		"--no-warnings",
-		"--playlist-end", fmt.Sprintf("%d", limit),
-		url,
-	)
-
-	// Resolve yt-dlp path to absolute path
-	ytDlpAbsPath := d.ytDlpPath
-	if !filepath.IsAbs(ytDlpAbsPath) {
-		if wd, err := os.Getwd(); err == nil {
-			ytDlpAbsPath = filepath.Join(wd, ytDlpAbsPath)
-		}
-	}
-
-	// Validate yt-dlp path before executing (fixes G204)
-	if err := utils.ValidateExecutablePath(ytDlpAbsPath); err != nil {
-		return nil, fmt.Errorf("invalid yt-dlp path: %w", err)
-	}
-
-	cmd := exec.CommandContext(ctx, ytDlpAbsPath, args...)
-	output, err := cmd.Output()
-	if err != nil {
-		utils.LogError("[PLAYLIST] Failed to get limited playlist items for %s: %v", url, err)
-		if ctx.Err() == context.DeadlineExceeded {
-			return nil, fmt.Errorf("timeout getting playlist items for URL: %s", url)
-		}
-		return nil, fmt.Errorf("failed to get playlist items: %w", err)
-	}
-
-	var items []PlaylistItem
-	for line := range strings.SplitSeq(strings.TrimSpace(string(output)), "\n") {
-		if strings.TrimSpace(line) == "" {
-			continue
-		}
-
-		var entry struct {
-			ID       string `json:"id"`
-			Title    string `json:"title"`
-			URL      string `json:"url"`
-			Duration string `json:"duration_string"`
-		}
-
-		if err := json.Unmarshal([]byte(line), &entry); err != nil {
-			if utils.VerboseLogging {
-				utils.LogDebugf("[PLAYLIST] Failed to parse JSON line: %s, error: %v", line, err)
-			}
-			continue
-		}
-
-		items = append(items, PlaylistItem{
-			ID:       entry.ID,
-			Title:    entry.Title,
-			URL:      entry.URL,
-			Duration: entry.Duration,
-		})
-	}
-
-	if utils.VerboseLogging {
-		utils.LogDebugf("[PLAYLIST] Found %d items in limited playlist query", len(items))
-	}
-	return items, nil
-}
-
 // GetPlaylistItems extracts all items from a playlist
 func (d *Downloader) GetPlaylistItems(url string) ([]PlaylistItem, error) {
 	utils.LogInfo("[PLAYLIST] Getting playlist items for URL: %s", url)
@@ -1993,24 +1913,10 @@ func (d *Downloader) GetPlaylistItems(url string) ([]PlaylistItem, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), d.playlistTimeout)
 	defer cancel()
 
-	// Resolve yt-dlp path to absolute path
-	ytDlpAbsPath := d.ytDlpPath
-	if !filepath.IsAbs(ytDlpAbsPath) {
-		if wd, err := os.Getwd(); err == nil {
-			ytDlpAbsPath = filepath.Join(wd, ytDlpAbsPath)
-		}
-	}
-
-	// Validate yt-dlp path before executing (fixes G204)
-	if err := utils.ValidateExecutablePath(ytDlpAbsPath); err != nil {
-		return nil, fmt.Errorf("invalid yt-dlp path: %w", err)
-	}
-
 	// Use yt-dlp to extract playlist info in JSON format
 	enumArgs := append(d.cookieArgs(), d.jsRuntimeArgs()...)
 	enumArgs = append(enumArgs, "--flat-playlist", "--dump-json", "--no-warnings", url)
-	cmd := exec.CommandContext(ctx, ytDlpAbsPath, enumArgs...)
-	output, err := cmd.Output()
+	output, err := d.ytDlpOutput(ctx, "playlist", enumArgs)
 	if err != nil {
 		utils.LogError("[PLAYLIST] Failed to get playlist items for %s: %v", url, err)
 		if ctx.Err() == context.DeadlineExceeded {
@@ -2189,7 +2095,7 @@ func (d *Downloader) parseFFmpegProgressData(
 	duration float64,
 	started time.Time,
 ) {
-	var progress DownloadProgress
+	progress := DownloadProgress{Phase: "processing"}
 
 	// Parse current time in microseconds
 	if outTimeUs, exists := data["out_time_us"]; exists && outTimeUs != StatusNA {
@@ -2244,9 +2150,9 @@ func (d *Downloader) parseFFmpegProgressData(
 		progress.FPS = fps + "fps"
 	}
 
-	// Set phase
-	progress.Phase = "processing"
-	progress.FFmpegProgress = fmt.Sprintf("Frame %d (%.1f%%)", progress.CurrentFrame, progress.Percentage)
+	if progress.Phase == "processing" {
+		progress.FFmpegProgress = fmt.Sprintf("Frame %d (%.1f%%)", progress.CurrentFrame, progress.Percentage)
+	}
 
 	// Send progress update
 	func() {

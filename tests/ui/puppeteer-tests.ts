@@ -104,6 +104,29 @@ async function run() {
     if (dialogState.open) throw new Error('media-player-modal should be closed on load');
     record('media player dialog present and closed', true);
 
+    // A refresh that answers late must not replace a newer list. Runs on its
+    // own instance with a stub API, passed as a string so the bundler leaves
+    // the browser-side import alone.
+    const newestWins = await page.evaluate(`(async () => {
+      const { DownloadManager } = await import('/assets/js/modules/download-manager.js');
+      const pending = [];
+      const status = [];
+      const manager = new DownloadManager(
+        { getDownloads: () => new Promise((resolve, reject) => pending.push({ resolve, reject })) },
+        { updateConnectionStatus: (ok) => status.push(ok), showNotification: () => {} },
+      );
+      manager.renderDownloads = () => {};
+      const item = (id) => ({ id, status: 'completed', url: id, type: 'video', quality: 'best', format: 'mp4', created_at: '2026-01-01T00:00:00Z' });
+      const refreshes = [manager.refreshDownloads(), manager.refreshDownloads(), manager.refreshDownloads()];
+      pending[2].resolve([item('new')]);
+      await refreshes[2];
+      pending[0].resolve([item('old'), item('new')]);
+      pending[1].reject(new Error('late failure'));
+      await Promise.all(refreshes);
+      return manager.downloads.map((d) => d.id).join() === 'new' && status.join() === 'true';
+    })()`);
+    record('late refresh does not replace newer downloads', newestWins === true);
+
     // Mobile layout does not overflow horizontally
     await page.setViewport({ width: 390, height: 760 });
     await new Promise((r) => setTimeout(r, 400));

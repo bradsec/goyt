@@ -62,11 +62,8 @@ func blockedDownloadHost(host string) bool {
 		return true
 	}
 	// Cloud instance-metadata service addresses.
-	switch host {
-	case "169.254.169.254", "fd00:ec2::254", "[fd00:ec2::254]":
-		return true
-	}
-	return false
+	// Equal also matches the IPv4-mapped form, ::ffff:169.254.169.254.
+	return ip.Equal(net.IPv4(169, 254, 169, 254)) || ip.Equal(net.ParseIP("fd00:ec2::254"))
 }
 
 // maxBodyBytes caps JSON request bodies to guard against memory-exhaustion DoS.
@@ -74,6 +71,7 @@ const maxBodyBytes = 1 << 20 // 1 MiB
 
 type Handler struct {
 	mu              sync.RWMutex
+	configUpdate    sync.Mutex // held across read, save, and swap of config
 	config          *config.Config
 	configPath      string
 	downloadManager *manager.DownloadManager
@@ -284,6 +282,8 @@ func (h *Handler) UpdateConfig(w http.ResponseWriter, r *http.Request) {
 	// would be an arbitrary file write/delete primitive. Cookies are managed
 	// through Upload/Remove (which write to the managed cookies.txt next to the
 	// config) or via a trusted path set directly in config.json.
+	h.configUpdate.Lock()
+	defer h.configUpdate.Unlock()
 	current := h.currentConfig()
 	newConfig.WebUIPasswordHash = current.WebUIPasswordHash
 	newConfig.SessionSecret = current.SessionSecret

@@ -100,10 +100,9 @@ func NewDownloadManager(
 		log.Printf("[MANAGER] Failed to load previous state: %v", err)
 	}
 
-	// Start cleanup worker if auto-expiry is enabled
-	if cfg.CompletedFileExpiryHours > 0 {
-		dm.wg.Go(dm.cleanupWorker)
-	}
+	// Always run: expiry can be switched on later in settings, and each pass
+	// checks the current value.
+	dm.wg.Go(dm.cleanupWorker)
 
 	// Start periodic state saving
 	dm.StartPeriodicStateSave()
@@ -278,11 +277,7 @@ func (dm *DownloadManager) AddPlaylistDownload(req core.DownloadRequest) (*core.
 	var duplicateErr error
 	dm.mutex.Lock()
 	for _, item := range items {
-		itemURL := item.URL
-		if itemURL == "" {
-			// flat-playlist entries from YouTube may omit the URL field
-			itemURL = fmt.Sprintf("https://www.youtube.com/watch?v=%s", item.ID)
-		}
+		itemURL := item.WatchURL()
 		itemReq := req
 		itemReq.URL = itemURL
 		if err := dm.duplicateError(itemReq); err != nil {
@@ -512,16 +507,14 @@ func (dm *DownloadManager) RemoveDownload(id string) error {
 		return fmt.Errorf("download not found")
 	}
 
-	if download.Status == core.StatusDownloading ||
-		download.Status == core.StatusPostProcessing ||
-		download.Status == core.StatusConverting {
-		// Cancel the download, post-processing, or convert first. Canceling a
-		// convert makes ffmpeg exit, and ConvertToH264AAC removes its temp file.
-		if cancelFunc, exists := dm.cancelFuncs[id]; exists {
-			log.Printf("[MANAGER] Canceling running process for download %s", id)
-			cancelFunc()
-			delete(dm.cancelFuncs, id)
-		}
+	// A running job keeps sending progress until it notices the cancel, so it
+	// closes its own channel when it finishes.
+	cancelFunc, running := dm.cancelFuncs[id]
+	if running {
+		// Canceling a convert makes ffmpeg exit, and ConvertToH264AAC removes
+		// its temp file.
+		log.Printf("[MANAGER] Canceling running process for download %s", id)
+		cancelFunc()
 	}
 
 	// Delete the actual file if it exists (for completed, already exists,
@@ -530,14 +523,9 @@ func (dm *DownloadManager) RemoveDownload(id string) error {
 		download.Status == core.StatusAlreadyExists ||
 		download.Status == core.StatusPostProcessing ||
 		download.Status == core.StatusConverting {
-		if download.OutputPath != "" {
-			// Delete the main output file
-			if err := os.Remove(download.OutputPath); err != nil {
-				log.Printf("[MANAGER] Failed to delete file %s: %v", download.OutputPath, err)
-				// Don't return error here - we still want to remove from tracking even if file deletion fails
-			} else {
-				log.Printf("[MANAGER] Successfully deleted file: %s", download.OutputPath)
-			}
+		// Keep the record when the file is still on disk so it can be retried.
+		if err := removeOutputFile(download.OutputPath); err != nil {
+			return err
 		}
 	}
 
@@ -564,20 +552,32 @@ func (dm *DownloadManager) RemoveDownload(id string) error {
 	delete(dm.pausedDownloads, id)
 	delete(dm.cancelFuncs, id)              // Ensure cancel function is removed
 	delete(dm.processingUrls, download.URL) // Clean up processing URL
-	if ch, exists := dm.progressChannels[id]; exists {
-		// Safe channel closing - use recover to handle already closed channels
-		func() {
-			defer func() {
-				if r := recover(); r != nil {
-					// Channel was already closed, ignore the panic
-					log.Printf("[MANAGER] Recovered from closing already closed channel: %v", r)
-				}
-			}()
-			close(ch)
-		}()
-		delete(dm.progressChannels, id)
+	if !running {
+		dm.closeProgressLocked(id)
 	}
 
+	return nil
+}
+
+// closeProgressLocked closes and forgets a progress channel. It requires
+// dm.mutex, and that no job is still sending on the channel.
+func (dm *DownloadManager) closeProgressLocked(id string) {
+	if ch, exists := dm.progressChannels[id]; exists {
+		close(ch)
+		delete(dm.progressChannels, id)
+	}
+}
+
+// removeOutputFile deletes a finished file. A file that is already gone counts
+// as deleted.
+func removeOutputFile(path string) error {
+	if path == "" {
+		return nil
+	}
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("failed to delete file: %w", err)
+	}
+	log.Printf("[MANAGER] Deleted file: %s", path)
 	return nil
 }
 
@@ -686,17 +686,7 @@ func (dm *DownloadManager) ClearAllQueued() error {
 				// Remove progress channels and cancel functions
 				delete(dm.pausedDownloads, id)
 				delete(dm.cancelFuncs, id)
-				if ch, exists := dm.progressChannels[id]; exists {
-					func() {
-						defer func() {
-							if r := recover(); r != nil {
-								log.Printf("[MANAGER] Channel already closed during cleanup for download %s", id)
-							}
-						}()
-						close(ch)
-					}()
-					delete(dm.progressChannels, id)
-				}
+				dm.closeProgressLocked(id)
 
 				// Remove from downloads map completely
 				delete(dm.downloads, id)
@@ -766,40 +756,25 @@ func (dm *DownloadManager) DeleteAllCompleted() error {
 	defer dm.mutex.Unlock()
 
 	deletedCount := 0
-	filesDeleted := 0
+	var failures []error
 	for id, download := range dm.downloads {
 		if download.Status == core.StatusCompleted || download.Status == core.StatusAlreadyExists {
-			// Delete the actual file if it exists
-			if download.OutputPath != "" {
-				if err := os.Remove(download.OutputPath); err != nil {
-					log.Printf("[MANAGER] Failed to delete file %s: %v", download.OutputPath, err)
-				} else {
-					filesDeleted++
-					log.Printf("[MANAGER] Deleted file: %s", download.OutputPath)
-				}
+			if err := removeOutputFile(download.OutputPath); err != nil {
+				failures = append(failures, err)
+				continue
 			}
 
 			// Remove from tracking
 			delete(dm.downloads, id)
 			delete(dm.pausedDownloads, id)
 			delete(dm.cancelFuncs, id)
-			if ch, exists := dm.progressChannels[id]; exists {
-				func() {
-					defer func() {
-						if r := recover(); r != nil {
-							log.Printf("[MANAGER] Channel already closed during completed cleanup for download %s", id)
-						}
-					}()
-					close(ch)
-				}()
-				delete(dm.progressChannels, id)
-			}
+			dm.closeProgressLocked(id)
 			deletedCount++
 		}
 	}
 
-	log.Printf("[MANAGER] Deleted %d completed downloads and %d files", deletedCount, filesDeleted)
-	return nil
+	log.Printf("[MANAGER] Deleted %d completed downloads, %d could not be deleted", deletedCount, len(failures))
+	return errors.Join(failures...)
 }
 
 // ClearAllFailed removes all failed downloads from the list
@@ -817,17 +792,7 @@ func (dm *DownloadManager) ClearAllFailed() error {
 			delete(dm.downloads, id)
 			delete(dm.pausedDownloads, id)
 			delete(dm.cancelFuncs, id)
-			if ch, exists := dm.progressChannels[id]; exists {
-				func() {
-					defer func() {
-						if r := recover(); r != nil {
-							log.Printf("[MANAGER] Channel already closed during failed cleanup for download %s", id)
-						}
-					}()
-					close(ch)
-				}()
-				delete(dm.progressChannels, id)
-			}
+			dm.closeProgressLocked(id)
 			clearedCount++
 		}
 	}
@@ -1064,20 +1029,8 @@ func (dm *DownloadManager) processDownload(download *core.Download) bool {
 		log.Printf("[MANAGER] Download %s: Final status after completion: %s", download.ID, download.Status)
 	}
 
-	// Close progress channel safely after download completion
-	if ch, exists := dm.progressChannels[download.ID]; exists {
-		func() {
-			defer func() {
-				if r := recover(); r != nil {
-					// Channel was already closed, ignore the panic
-					// This is expected behavior when multiple goroutines try to close the same channel
-					log.Printf("Progress channel for download %s was already closed", download.ID)
-				}
-			}()
-			close(ch)
-		}()
-		delete(dm.progressChannels, download.ID)
-	}
+	// Every progress sender has stopped by now.
+	dm.closeProgressLocked(download.ID)
 	dm.mutex.Unlock()
 	progressWG.Wait()
 	return true
@@ -1198,6 +1151,10 @@ func (dm *DownloadManager) ConvertDownload(id string) error {
 		dm.mutex.Unlock()
 		return fmt.Errorf("download must be completed before converting")
 	}
+	if _, running := dm.cancelFuncs[id]; running {
+		dm.mutex.Unlock()
+		return fmt.Errorf("download is still stopping")
+	}
 	if download.Converted || videoIsCompatible(download) {
 		dm.mutex.Unlock()
 		return fmt.Errorf("download is already H.264 + AAC")
@@ -1238,13 +1195,7 @@ func (dm *DownloadManager) runConvert(
 		cancel()
 		dm.mutex.Lock()
 		delete(dm.cancelFuncs, id)
-		if ch, ok := dm.progressChannels[id]; ok {
-			func() {
-				defer func() { _ = recover() }()
-				close(ch)
-			}()
-			delete(dm.progressChannels, id)
-		}
+		dm.closeProgressLocked(id)
 		dm.mutex.Unlock()
 		progressWG.Wait()
 	}()
@@ -1266,8 +1217,9 @@ func (dm *DownloadManager) runConvert(
 
 	dm.mutex.RLock()
 	downloader := dm.downloader
+	source := *download
 	dm.mutex.RUnlock()
-	newPath, err := downloader.ConvertToH264AAC(ctx, download, progressChan)
+	newPath, err := downloader.ConvertToH264AAC(ctx, &source, progressChan)
 	dm.finishConvert(id, prevStatus, newPath, err)
 }
 
@@ -1305,6 +1257,7 @@ func (dm *DownloadManager) finishConvert(id string, prevStatus core.DownloadStat
 	// actions) for that long.
 	var media core.MediaInfo
 	var probed bool
+	var fileSize int64
 	if err == nil && newPath != "" {
 		dm.mutex.RLock()
 		downloader := dm.downloader
@@ -1313,16 +1266,25 @@ func (dm *DownloadManager) finishConvert(id string, prevStatus core.DownloadStat
 			media, probed = result, true
 			newPath = dm.applyQualityName(newPath, media)
 		}
+		if info, serr := os.Stat(newPath); serr == nil {
+			fileSize = info.Size()
+		}
 	}
 
 	dm.mutex.Lock()
 	download, exists := dm.downloads[id]
 	if !exists {
 		dm.mutex.Unlock()
+		// Removed just as the convert finished: its new file has no record.
+		if err == nil {
+			if rerr := removeOutputFile(newPath); rerr != nil {
+				log.Printf("[MANAGER] Convert %s: %v", id, rerr)
+			}
+		}
 		return
 	}
 	switch {
-	case err == context.Canceled:
+	case errors.Is(err, context.Canceled):
 		log.Printf("[MANAGER] Convert %s canceled", id)
 		download.Status = prevStatus
 	case err != nil:
@@ -1332,6 +1294,7 @@ func (dm *DownloadManager) finishConvert(id string, prevStatus core.DownloadStat
 	default:
 		download.OutputPath = newPath
 		download.Filename = filepath.Base(newPath)
+		download.FileSize = fileSize
 		download.Converted = true
 		download.Status = prevStatus
 		download.Progress = core.DownloadProgress{}
@@ -1389,6 +1352,11 @@ func (dm *DownloadManager) UpdateDownloadStatus(id string, status core.DownloadS
 	defer dm.mutex.Unlock()
 
 	if download, exists := dm.downloads[id]; exists {
+		// Output already in flight when the user paused or canceled must not
+		// move the download back to an active status.
+		if status == core.StatusPostProcessing && download.Status != core.StatusDownloading {
+			return
+		}
 		if download.Status != status {
 			log.Printf("[MANAGER] Download %s: Status updating from %s to %s", id, download.Status, status)
 			download.Status = status
@@ -1430,32 +1398,16 @@ func (dm *DownloadManager) cleanupExpiredDownloads() {
 		if download.Status == core.StatusCompleted && download.CompletedAt != nil {
 			timeSinceCompletion := now.Sub(*download.CompletedAt)
 			if timeSinceCompletion > expiryDuration {
-				// Delete the actual file
-				if download.OutputPath != "" {
-					if err := os.Remove(download.OutputPath); err != nil {
-						log.Printf("[MANAGER] Failed to delete expired file %s: %v", download.OutputPath, err)
-					} else {
-						log.Printf("[MANAGER] Deleted expired file: %s", download.OutputPath)
-					}
+				if err := removeOutputFile(download.OutputPath); err != nil {
+					log.Printf("[MANAGER] Expired download %s: %v", id, err)
+					continue
 				}
 
 				// Remove from downloads map
 				delete(dm.downloads, id)
 
 				// Clean up progress channel
-				if ch, exists := dm.progressChannels[id]; exists {
-					func() {
-						defer func() {
-							if r := recover(); r != nil {
-								// Channel was already closed, ignore the panic
-								// This is expected behavior when multiple goroutines try to close the same channel
-								log.Printf("Progress channel for download %s was already closed", id)
-							}
-						}()
-						close(ch)
-					}()
-					delete(dm.progressChannels, id)
-				}
+				dm.closeProgressLocked(id)
 
 				deletedCount++
 			}

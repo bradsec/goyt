@@ -190,3 +190,77 @@ func TestLoadNonExistentConfig(t *testing.T) {
 		t.Error("Expected config file to be created")
 	}
 }
+
+// A failed save must leave the previous config intact: it holds the password
+// hash and session secret, and goyt refuses to start on a truncated file.
+func TestSaveReplacesConfigAtomically(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.json")
+	cfg := DefaultConfig()
+	if err := cfg.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer before.Close()
+
+	cfg.Port = 4000
+	if err := cfg.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	// The old file, still open here, was replaced rather than rewritten.
+	old := new(bytes.Buffer)
+	if _, err := old.ReadFrom(before); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(old.Bytes(), []byte(`"port": 3000`)) {
+		t.Fatalf("previous config was rewritten in place: %s", old)
+	}
+	if got, err := Load(path); err != nil || got.Port != 4000 {
+		t.Fatalf("Load = %+v, %v; want port 4000", got, err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("directory holds %v, %v; want only config.json", entries, err)
+	}
+}
+
+func TestSaveKeepsConfigSymlink(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "real.json")
+	link := filepath.Join(dir, "config.json")
+	if err := DefaultConfig().Save(target); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	cfg := DefaultConfig()
+	cfg.Port = 4000
+	if err := cfg.Save(link); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Lstat(link); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("config symlink was replaced: %v, %v", info, err)
+	}
+	if got, err := Load(target); err != nil || got.Port != 4000 {
+		t.Fatalf("symlink target = %+v, %v; want port 4000", got, err)
+	}
+}
+
+func TestSaveThroughDanglingSymlinkCreatesTarget(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "real.json")
+	link := filepath.Join(dir, "config.json")
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	if err := DefaultConfig().Save(link); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(target); err != nil {
+		t.Fatalf("symlink target was not created: %v", err)
+	}
+}

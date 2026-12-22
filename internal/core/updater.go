@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"goyt/internal/utils"
@@ -40,9 +41,9 @@ type UpdateInfo struct {
 }
 
 type YtDlpUpdater struct {
-	binPath      string
-	assetsDir    string
-	versionCache *UpdateInfo
+	binPath   string
+	assetsDir string
+	updateMu  sync.Mutex // installs share binPath and its backup
 }
 
 func NewYtDlpUpdater(binPath, assetsDir string) *YtDlpUpdater {
@@ -145,11 +146,13 @@ func (u *YtDlpUpdater) CheckForUpdates() (*UpdateInfo, error) {
 		LastChecked:     time.Now(),
 	}
 
-	u.versionCache = updateInfo
 	return updateInfo, nil
 }
 
 func (u *YtDlpUpdater) Update() error {
+	u.updateMu.Lock()
+	defer u.updateMu.Unlock()
+
 	// Validate URL before making HTTP request (fixes G107)
 	if err := utils.ValidateURL(GitHubAPIURL); err != nil {
 		return fmt.Errorf("invalid GitHub API URL: %w", err)
@@ -437,8 +440,4 @@ func (u *YtDlpUpdater) stageBinary(tempFile string) (string, error) {
 		}
 	}
 	return stagedPath, nil
-}
-
-func (u *YtDlpUpdater) GetCachedUpdateInfo() *UpdateInfo {
-	return u.versionCache
 }

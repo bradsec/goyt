@@ -87,11 +87,13 @@ func (dm *DownloadManager) LoadState() error {
 
 	data, err := os.ReadFile(stateFilePath)
 	if err != nil {
+		setAsideState(stateFilePath)
 		return fmt.Errorf("failed to read state file: %w", err)
 	}
 
 	var stateFile StateFile
 	if err := json.Unmarshal(data, &stateFile); err != nil {
+		setAsideState(stateFilePath)
 		return fmt.Errorf("failed to unmarshal state file: %w", err)
 	}
 
@@ -99,6 +101,7 @@ func (dm *DownloadManager) LoadState() error {
 	if stateFile.Version != StateVersion {
 		log.Printf("[MANAGER] State file version mismatch (found %s, expected %s), starting fresh",
 			stateFile.Version, StateVersion)
+		setAsideState(stateFilePath)
 		return nil
 	}
 
@@ -122,7 +125,7 @@ func (dm *DownloadManager) LoadState() error {
 			}
 			restoredCount++
 		} else {
-			log.Printf("[MANAGER] Skipping invalid download during restoration: %s", download.ID)
+			log.Printf("[MANAGER] Skipping invalid download during restoration: %s", id)
 		}
 	}
 
@@ -137,6 +140,17 @@ func (dm *DownloadManager) LoadState() error {
 		restoredCount, stateFile.SavedAt.Format("2006-01-02 15:04:05"))
 
 	return nil
+}
+
+// setAsideState renames a state file this version cannot use, because the next
+// periodic save would overwrite it.
+func setAsideState(path string) {
+	kept := path + ".invalid"
+	if err := os.Rename(path, kept); err != nil {
+		log.Printf("[MANAGER] Failed to keep unusable state file: %v", err)
+		return
+	}
+	log.Printf("[MANAGER] Kept unusable state file as %s", kept)
 }
 
 // validateRestoredDownload checks if a restored download is valid
@@ -191,14 +205,4 @@ func (dm *DownloadManager) StartPeriodicStateSave() {
 			}
 		}
 	})
-}
-
-// CleanupStateFile removes the state file (useful for clean shutdown)
-func (dm *DownloadManager) CleanupStateFile() {
-	stateFilePath := dm.GetStateFilePath()
-	if err := os.Remove(stateFilePath); err != nil && !os.IsNotExist(err) {
-		log.Printf("[MANAGER] Failed to remove state file: %v", err)
-	} else {
-		log.Printf("[MANAGER] State file cleaned up")
-	}
 }

@@ -25,6 +25,8 @@ export class DownloadManager {
     _mediaModalWired = false;
     notifiedQualityIds = new Set();
     initialDownloadsLoaded = false;
+    refreshSequence = 0;
+    appliedRefresh = 0;
     constructor(apiClient, uiManager) {
         this.apiClient = apiClient;
         this.uiManager = uiManager;
@@ -221,8 +223,14 @@ export class DownloadManager {
         }
     }
     async refreshDownloads() {
+        // Polling and action refreshes overlap; a slow older response must not
+        // replace a newer list.
+        const sequence = ++this.refreshSequence;
         try {
             const downloads = await this.apiClient.getDownloads();
+            if (sequence < this.appliedRefresh)
+                return;
+            this.appliedRefresh = sequence;
             const newDownloads = Array.isArray(downloads) ? downloads : [];
             const active = (download) => ['downloading', 'post-processing', 'processing', 'converting'].includes(download.status);
             if (!this.initialDownloadsLoaded) {
@@ -269,6 +277,9 @@ export class DownloadManager {
             this.uiManager.updateConnectionStatus(true);
         }
         catch (error) {
+            if (sequence < this.appliedRefresh)
+                return;
+            this.appliedRefresh = sequence;
             console.error('Failed to refresh downloads:', error);
             this.uiManager.updateConnectionStatus(false);
         }

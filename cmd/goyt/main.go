@@ -129,6 +129,7 @@ func main() {
 		Addr:              addr,
 		Handler:           api.SecurityHeaders(mainMux),
 		ReadHeaderTimeout: 30 * time.Second,
+		IdleTimeout:       2 * time.Minute,
 	}
 
 	listener, err := net.Listen("tcp", addr)

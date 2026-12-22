@@ -107,6 +107,8 @@ func (h *Handler) UploadCookies(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.configUpdate.Lock()
+	defer h.configUpdate.Unlock()
 	target := resolveCookiesPath(h.currentConfig(), h.configPath)
 	if info, statErr := os.Stat(filepath.Dir(target)); statErr != nil || !info.IsDir() {
 		log.Printf("[API] UploadCookies: target directory missing: %s", filepath.Dir(target))
@@ -144,6 +146,8 @@ func (h *Handler) UploadCookies(w http.ResponseWriter, r *http.Request) {
 // setting fully resets; a custom path is left in place so a later upload reuses
 // it. cookieArgs already tolerates a missing file either way.
 func (h *Handler) DeleteCookies(w http.ResponseWriter, r *http.Request) {
+	h.configUpdate.Lock()
+	defer h.configUpdate.Unlock()
 	cfg := h.currentConfig()
 	path := resolveCookiesPath(cfg, h.configPath)
 	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {

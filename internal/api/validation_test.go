@@ -35,6 +35,8 @@ func TestDecodeDownloadRequestValidation(t *testing.T) {
 		{"ssrf localhost", `{"url":"http://localhost:8080/x"}`, false},
 		{"ssrf loopback ip", `{"url":"http://127.0.0.1/x"}`, false},
 		{"ssrf metadata", `{"url":"http://169.254.169.254/latest/meta-data/"}`, false},
+		{"ssrf mapped metadata", `{"url":"http://[::ffff:169.254.169.254]/latest/meta-data/"}`, false},
+		{"ssrf ipv6 metadata", `{"url":"http://[fd00:ec2:0::254]/latest/meta-data/"}`, false},
 		{"ssrf unspecified", `{"url":"http://0.0.0.0/x"}`, false},
 	}
 
