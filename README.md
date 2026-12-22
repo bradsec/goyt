@@ -1,5 +1,12 @@
 # goyt
 
+[![Release](https://img.shields.io/github/v/release/bradsec/goyt?label=release)](https://github.com/bradsec/goyt/releases/latest)
+[![Quality](https://github.com/bradsec/goyt/actions/workflows/quality.yml/badge.svg?branch=main)](https://github.com/bradsec/goyt/actions/workflows/quality.yml)
+[![Release build](https://github.com/bradsec/goyt/actions/workflows/release.yml/badge.svg)](https://github.com/bradsec/goyt/actions/workflows/release.yml)
+[![Go version](https://img.shields.io/github/go-mod/go-version/bradsec/goyt)](go.mod)
+[![License: MIT](https://img.shields.io/github/license/bradsec/goyt)](LICENSE)
+[![Container image](https://img.shields.io/badge/ghcr.io-bradsec%2Fgoyt-blue?logo=docker)](https://github.com/bradsec/goyt/pkgs/container/goyt)
+
 A self-hosted, cross-platform web interface for yt-dlp, written in Go. Download video and audio from any site yt-dlp supports, with ffmpeg handling merging and optional re-encoding.
 
 ![goyt web UI](docs/screenshot.png)
@@ -158,7 +165,7 @@ The application creates a `config.json` file on first run with default settings:
 - **completed_file_expiry_hours**: Auto-cleanup completed downloads after N hours (0 = never)
 - **enable_hardware_acceleration**: Use hardware-accelerated encoding when re-encoding (if available)
 - **optimize_for_low_power**: Optimize for battery-powered devices
-- **reencode_for_compatibility**: Off by default. When enabled, video prefers a direct SDR H.264 + stereo AAC stream at 1080p or lower, keeping a lower selected quality limit. If unavailable, goyt downloads the best SDR stream near that limit and converts it to H.264 + stereo AAC SDR MP4. The final conversion caps the short side at 1080 pixels, so portrait video stays portrait. This mode overrides a selected non-MP4 container. Audio extraction is unaffected. Without this mode, higher-resolution VP9 and AV1 streams remain available. Completed rows show actual codecs and a **RE-ENCODED** badge when converted. The per-video **Convert** button applies the same 1080p SDR output to an existing file.
+- **reencode_for_compatibility**: Off by default. When enabled, video prefers a direct SDR H.264 + stereo AAC stream at 1080p or lower, keeping a lower selected quality limit. If unavailable, goyt downloads the best SDR stream near that limit and converts it to H.264 + stereo AAC SDR MP4. The final conversion caps the short side at 1080 pixels, so portrait video stays portrait. This mode overrides a selected non-MP4 container. Audio extraction is unaffected. Without this mode, higher-resolution VP9 and AV1 streams remain available. Completed rows show actual codecs and a **RE-ENCODED** badge when converted. The per-video **Convert** button applies the same 1080p SDR output to an existing file. If another file already has the converted name, goyt numbers the new one, e.g. `title (2).mp4`.
 - **playlist_load_timeout_seconds**: Time to wait for a playlist to load (10-1800, default 180). Raise on slow networks or for very large playlists
 - **download_start_timeout_seconds**: Time to wait fetching video info before a download starts (10-1800, default 60). Raise on slow networks
 
@@ -217,6 +224,7 @@ Login attempts are limited to 10 per minute per client IP. State-changing API re
 - `POST /api/downloads/{id}/pause` - Pause download
 - `POST /api/downloads/{id}/resume` - Resume paused download
 - `POST /api/downloads/{id}/retry` - Retry failed download
+- `POST /api/downloads/{id}/convert` - Convert a completed video to H.264 + AAC MP4
 - `GET /api/downloads/{id}/download` - Download completed file
 - `GET /api/downloads/{id}/stream` - Stream completed file (in-browser player)
 
@@ -229,13 +237,19 @@ Login attempts are limited to 10 per minute per client IP. State-changing API re
 - `GET /api/yt-dlp/version` - Check for yt-dlp updates
 - `POST /api/yt-dlp/update` - Update yt-dlp
 - `GET /api/versions` - Get current yt-dlp and ffmpeg versions
+- `GET /api/ffmpeg/check` - Check whether ffmpeg is available
+- `GET /api/cookies` - Show whether a cookies file is present
+- `POST /api/cookies` - Upload a cookies file (multipart field `file`)
+- `DELETE /api/cookies` - Remove the cookies file
+- `POST /api/login`, `POST /api/logout` - Start or end a web UI session
+- `GET /health`, `GET /api/health` - Health check with the running version
 
 ## Testing
 
 Run the complete test suite:
 
 ```bash
-# Type-check, run Go tests, then run UI tests against a local server
+# Lint, type-check, run Go tests, then run UI tests (needs a server on localhost:3000)
 npm test
 
 # Compile TypeScript and CSS assets
@@ -438,7 +452,10 @@ sessions stable across restarts, bind-mount the config file as well with
   reachable; the existing binary in `./assets/yt-dlp/` is still used if the
   update cannot be fetched.
 - **Downloads fail**: confirm `ffmpeg` is installed and on `PATH`
-  (`ffmpeg -version`); failed downloads now report yt-dlp's own error text.
+  (`ffmpeg -version`); failed downloads report yt-dlp's own error text.
+- **Queue is empty after an upgrade or crash**: if goyt cannot read its saved
+  queue, it starts fresh and keeps the old file as `.goyt_state.json.invalid` in
+  the download directory.
 
 Logs go to stdout/stderr; enable `verbose_logging` in `config.json` for detail.
 
