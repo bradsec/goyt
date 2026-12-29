@@ -53,7 +53,21 @@ jobs:
         with:
           node-version: '26'
           cache: npm
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false # the test job owns this cache
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run build-assets
+      - name: Browser tests
+        run: |
+          mkdir "$RUNNER_TEMP/ui" "$RUNNER_TEMP/bin"
+          # goyt will not start without ffmpeg, but these tests convert nothing.
+          printf '#!/bin/sh\necho "ffmpeg version 0-stub"\n' > "$RUNNER_TEMP/bin/ffmpeg"
+          chmod +x "$RUNNER_TEMP/bin/ffmpeg"
+          go build -o "$RUNNER_TEMP/ui/goyt" ./cmd/goyt
+          (cd "$RUNNER_TEMP/ui" && PATH="$RUNNER_TEMP/bin:$PATH" exec ./goyt > server.log 2>&1) &
+          curl -fsS --retry 60 --retry-delay 1 --retry-all-errors -o /dev/null http://localhost:3000/health || { cat "$RUNNER_TEMP/ui/server.log"; exit 1; }
+          npm run test-ui || { cat "$RUNNER_TEMP/ui/server.log"; exit 1; }
