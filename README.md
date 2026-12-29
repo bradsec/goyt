@@ -1,4 +1,4 @@
-# goyt
+<h1><img src="internal/ui/assets/img/wordmark.svg" alt="goyt" width="238"></h1>
 
 [![Release](https://img.shields.io/github/v/release/bradsec/goyt?label=release)](https://github.com/bradsec/goyt/releases/latest)
 [![Tests](https://img.shields.io/github/actions/workflow/status/bradsec/goyt/quality.yml?branch=main&label=tests)](https://github.com/bradsec/goyt/actions/workflows/quality.yml)
@@ -17,7 +17,7 @@ A self-hosted, cross-platform web interface for yt-dlp, written in Go. Download 
 - **Download options**: For video, Intake offers **Video quality** (Highest available, 4K, 1440p, 1080p, 720p, 480p, 360p, Smallest size), **Video range** (SDR, or HDR when available), **Audio quality** (Stereo, or Surround with 5.1 when the site offers it) and **Format**. For audio only, it shows **Audio quality** and **Format**. Unavailable choices fall back to stereo SDR. Compatibility mode always uses stereo SDR for video. WebM keeps surround only for Opus tracks, and MP3 is always stereo; use MP4, MKV, M4A, FLAC or WAV for 5.1
 - **Fast by default**: Video is remuxed into the chosen container without re-encoding; optional H.264 + AAC transcode for older devices
 - **Best available resolution**: MP4 and WebM selection prioritizes resolution, then prefers compatible source codecs at the same resolution. Higher-resolution MP4 downloads can contain VP9 or AV1 video. Enable compatibility mode to prefer direct H.264 + AAC SDR at 1080p or lower, with conversion when needed
-- **Terminal-inspired web UI**: Single dark theme, JetBrains Mono, responsive and mobile-friendly
+- **Terminal-inspired web UI**: Single dark theme, TermBlock banner and headings, JetBrains Mono, responsive and mobile-friendly
 - **Concurrent downloads**: Configurable worker pool (1-10) with queue management
 - **Live progress**: Real-time download and ffmpeg processing progress per item
 - **Media quality**: New downloads show selected source quality in a toast and active rows. Completed rows show final video resolution, HDR, audio channels, and bitrate from the downloaded file when available
@@ -153,7 +153,7 @@ npm run test-ui
 ```
 
 The UI test suite uses Puppeteer to check:
-- Page loading and the ASCII banner header
+- Page loading, the wordmark and the TermBlock heading font
 - Form fields and submit-button validation
 - Settings panel and its fields
 - Download status sections and empty state
@@ -181,6 +181,7 @@ If goyt is useful to you, please consider starring the repository to help others
 - **[FFmpeg and ffprobe](https://ffmpeg.org/)** by the FFmpeg developers inspect, merge and convert media. The project lists LGPL or GPL depending on the build. The individual build licenses were not verified. Docker includes FFmpeg. Native installations use the system copy or the optional Windows build from [gyan.dev](https://www.gyan.dev/ffmpeg/builds/).
 - **[Deno](https://deno.com/)** by the [Deno developers](https://github.com/denoland/deno) (MIT) runs JavaScript for YouTube challenges. Docker includes Deno. Native installations can use Deno or **[Node.js](https://github.com/nodejs/node/blob/main/LICENSE)** 22+ by the Node.js contributors (MIT).
 - **[Python](https://docs.python.org/3/license.html)** by the Python Software Foundation and contributors (PSF License) runs the Linux yt-dlp zipapp.
+- **TermBlock** by BRADSEC ([SIL OFL 1.1](internal/ui/assets/fonts/termblock-OFL.txt)) provides the banner and web headings. Its capitals follow Aardvark, a freeware TheDraw font with no named author.
 - **[JetBrains Mono](https://www.jetbrains.com/lp/mono/)** by the [JetBrains Mono Project Authors](https://github.com/JetBrains/JetBrainsMono) (SIL Open Font License 1.1) provides the UI typeface.
 - **[Tailwind CSS](https://tailwindcss.com/)** by Tailwind Labs (MIT) styles the UI.
 - The inline SVG icons resemble **[Lucide](https://github.com/lucide-icons/lucide/blob/main/LICENSE)** by the Lucide contributors (ISC) and **[Feather](https://github.com/feathericons/feather)** by Cole Bemis (MIT). The exact source of each icon was not recorded.
@@ -188,7 +189,7 @@ If goyt is useful to you, please consider starring the repository to help others
 - **[su-exec](https://github.com/ncopa/su-exec)** by ncopa (MIT) switches the Docker process to the goyt user.
 
 Each dependency is the property of its respective authors and remains under its
-own license. The ASCII banner and UI design are original to this project.
+own license. The UI design is original to this project.
 
 ## License
 

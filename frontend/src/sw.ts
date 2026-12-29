@@ -9,7 +9,7 @@ interface SyncEvent extends ExtendableEvent {
   readonly tag: string;
 }
 
-const CACHE_NAME = 'goyt-v4';
+const CACHE_NAME = 'goyt-v5';
 const STATIC_CACHE_URLS = [
   '/',
   '/assets/css/main.css',

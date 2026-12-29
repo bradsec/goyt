@@ -7,6 +7,13 @@
  */
 
 @font-face {
+  font-family: "TermBlock";
+  font-weight: 400;
+  font-display: swap;
+  src: url("/assets/fonts/termblock.woff2") format("woff2");
+}
+
+@font-face {
   font-family: "JetBrains Mono";
   font-style: normal;
   font-weight: 400;
@@ -125,19 +132,15 @@
     border-bottom: 1px solid var(--rule);
   }
 
+  /* Same pixels as the CLI banner. Sizes are whole multiples of its 34x13 grid. */
   .banner {
     margin: 0;
-    /* The banner is ASCII art made of block-element glyphs (U+2580-U+259F),
-       which are not in the bundled JetBrains Mono latin subset. Use a complete
-       system monospace so spaces and blocks render in one font with a uniform
-       advance width; mixing fonts caused column drift on Windows (see notes). */
-    font-family: ui-monospace, "Cascadia Mono", Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace;
-    font-size: clamp(7px, 1.5vw, 13px);
-    line-height: 1.05;
-    color: var(--accent);
-    white-space: pre;
-    overflow-x: auto;
-    overflow-y: hidden;
+  }
+
+  .banner img {
+    display: block;
+    width: 238px;
+    height: 91px;
   }
 
   .banner-sub {
@@ -164,6 +167,7 @@
   }
 
   @media (max-width: 640px) {
+    .banner img { width: 170px; height: 65px; }
     .header-actions { margin-top: 0; align-self: flex-start; }
   }
 
@@ -225,12 +229,12 @@
   .panel-label { order: 2; }
   .sect-no { order: 0; }
 
-  .panel-label {
+  .panel-label, .settings-title {
     color: var(--text);
-    font-family: var(--font-display);
-    font-size: 24px;
-    font-weight: 600;
-    letter-spacing: -0.01em;
+    font-family: "TermBlock", var(--font-mono);
+    font-size: 26px;
+    font-weight: 400;
+    letter-spacing: 0;
     margin: 0;
   }
 
@@ -935,14 +939,6 @@
     justify-content: space-between;
     padding: 18px 20px;
     border-bottom: 1px solid var(--border);
-  }
-
-  .settings-title {
-    margin: 0;
-    font-family: var(--font-display);
-    font-size: 24px;
-    font-weight: 700;
-    letter-spacing: -0.02em;
   }
 
   .settings-body {

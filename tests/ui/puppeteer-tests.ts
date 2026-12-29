@@ -92,8 +92,17 @@ async function run() {
     await new Promise((r) => setTimeout(r, 400));
 
     // Banner present and theme toggle removed
-    const bannerPresent = await page.$('.banner') !== null;
-    record('ascii banner present', bannerPresent);
+    const banner = await page.evaluate(async () => {
+      await document.fonts.ready;
+      return {
+        shown: (document.querySelector<HTMLImageElement>('.banner img')?.naturalWidth ?? 0) > 0,
+        loaded: Array.from(document.fonts).some(
+          (face) => face.family === 'TermBlock' && face.status === 'loaded',
+        ),
+      };
+    });
+    record('wordmark shown', banner.shown);
+    record('TermBlock font loaded', banner.loaded);
     const themeToggleGone = await page.$('#theme-toggle') === null;
     record('theme toggle removed', themeToggleGone);
 
