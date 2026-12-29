@@ -78,7 +78,7 @@ Add `docker volume rm goyt-ytdlp` to also drop the cached yt-dlp binary. Your
 downloaded files stay in `./downloads`.
 
 ### Option 2: Pre-built Binaries
-Download the latest release for your platform from the [Releases](https://github.com/bradsec/goyt/releases) section.
+Download the latest release for your platform from the [Releases](https://github.com/bradsec/goyt/releases) section and [verify your download](docs/deployment.md#verify-a-download).
 
 ### Option 3: Build from Source
 ```bash
