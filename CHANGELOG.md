@@ -5,6 +5,8 @@ versioning (CalVer): `YYYY.MM.DD`.
 
 ## [Unreleased]
 
+## [2026.12.29]
+
 ### Changed
 
 - The startup banner, web header and login page show the same TermBlock name in a blend of blues above a download progress bar. The web UI also uses TermBlock for Intake, Ledger and Settings.
