@@ -103,8 +103,7 @@ jobs:
 
   # Build and push the container image to GitHub Container Registry so users can
   # `docker run ghcr.io/bradsec/goyt` without a local toolchain build. Tagged
-  # with the CalVer git tag and `latest`. arm64 builds under QEMU emulation;
-  # the gha cache keeps repeat runs reasonable.
+  # with the CalVer git tag and `latest`. QEMU runs apk in the arm64 runtime stage.
   docker:
     needs: release
     runs-on: ubuntu-latest
@@ -147,5 +146,3 @@ jobs:
             VERSION=${{ github.ref_name }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
