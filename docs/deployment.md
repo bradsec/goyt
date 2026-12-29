@@ -6,6 +6,17 @@ Recommended baseline: 512MB+ RAM, 1GB+ disk for downloads, `ffmpeg` installed
 and on `PATH`, and a reverse proxy for TLS. Tune `max_concurrent_downloads` to
 your bandwidth and set `completed_file_expiry_hours` to manage storage.
 
+### Verify a download
+
+For releases after 2026.12.29, download the binary and `SHA256SUMS` from the
+same release into one directory. Before running the binary, check its checksum
+and verify its signed build attestation. This example uses Linux on amd64.
+
+```bash
+sha256sum --check --ignore-missing SHA256SUMS
+gh attestation verify goyt-linux-amd64 --repo bradsec/goyt
+```
+
 ### Quick Production Setup
 
 1. **Build for production:**

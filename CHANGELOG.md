@@ -5,6 +5,10 @@ versioning (CalVer): `YYYY.MM.DD`.
 
 ## [Unreleased]
 
+### Added
+
+- Releases include `SHA256SUMS` and signed build attestations.
+
 ## [2026.12.29]
 
 ### Changed
