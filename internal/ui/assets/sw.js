@@ -4,7 +4,7 @@
  * Provides offline functionality and caching
  */
 const sw = globalThis;
-const CACHE_NAME = 'goyt-v4';
+const CACHE_NAME = 'goyt-v5';
 const STATIC_CACHE_URLS = [
     '/',
     '/assets/css/main.css',

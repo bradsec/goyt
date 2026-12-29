@@ -22,13 +22,8 @@
     * { box-sizing: border-box; }
     body { font-family: var(--mono); display: flex; min-height: 100vh; align-items: center;
       justify-content: center; margin: 0; background: var(--bg); color: var(--text); color-scheme: dark; }
-    .login { width: 100%; max-width: 360px; padding: 24px; container-type: inline-size; }
-    .banner { margin: 0 0 20px; font-size: 3.8cqw; line-height: 1.05;
-      /* Single complete system monospace: the block-element glyphs are not in
-         the bundled JetBrains Mono latin subset, and mixing fonts drifts the
-         columns (matches the main UI .banner fix). */
-      font-family: ui-monospace, "Cascadia Mono", Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace;
-      color: var(--accent); white-space: pre; overflow: hidden; }
+    .login { width: 100%; max-width: 360px; padding: 24px; }
+    .banner { display: block; margin: 0 0 20px; }
     h1 { font-size: 14px; font-weight: 700; margin: 0 0 18px; color: var(--dim);
       text-transform: uppercase; letter-spacing: 0.08em; }
     label { display: block; font-size: 11px; font-weight: 700; text-transform: uppercase;
@@ -45,11 +40,7 @@
 </head>
 <body>
   <form class="login" id="login-form">
-    <pre class="banner" aria-label="goyt">  ▐▄▄▄▄▄▄▄▌ ▐▄▄▄▄▄▄▌ ▐▄▄▌  ▐▄▄▌▐▄▄▄▄▄▄▄▄▌
- ▐██▌      ▐██▌  ▐██▌▐██▌  ▐██▌   ▐██▌
- ▐██▌▐████▌▐██▌  ▐██▌ ▐███████▌   ▐██▌
- ▐▀▀▌  ▐▀▀▌▐▀▀▌  ▐▀▀▌      ▐▀▀▌   ▐▀▀▌
-  ▐▄▄▄▄▄▄▄▌ ▐▄▄▄▄▄▄▌ ▐▄▄▄▄▄▄▄▌    ▐▄▄▌</pre>
+    <img class="banner" src="/assets/img/wordmark.svg" alt="goyt" width="238" height="91">
     <h1>Sign in</h1>
     <!-- Hidden, non-functional: satisfies the browser/password-manager
          accessibility hint that a password form carry a username field. -->

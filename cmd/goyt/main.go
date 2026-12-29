@@ -49,7 +49,7 @@ func main() {
 	flag.StringVar(&configPath, "config", "config.json", "Path to configuration file")
 	flag.Parse()
 
-	printBanner()
+	fmt.Print(banner(term.IsTerminal(int(os.Stdout.Fd())) && enableColor()))
 
 	cfg, err := config.Load(configPath)
 	if err != nil {
