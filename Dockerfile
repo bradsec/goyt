@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
-# Build stage: compile CSS assets and the Go binary.
-FROM golang:1.27.5-alpine3.25 AS builder
+# Build assets once and cross-compile Go without emulation.
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine3.25 AS builder
 RUN apk add --no-cache nodejs npm
 WORKDIR /app
 
@@ -9,22 +9,20 @@ WORKDIR /app
 COPY go.mod go.sum ./
 RUN go mod download
 
-# Install the Tailwind CSS + TypeScript toolchain. --ignore-scripts skips
-# lifecycle scripts: only build-time deps are needed here, and puppeteer's
-# postinstall (test-only) crashes with SIGILL under QEMU on linux/arm64, which
-# broke the multi-arch image build. tailwindcss and typescript ship prebuilt
-# binaries and need no postinstall.
+# The asset build needs no lifecycle scripts, including Puppeteer's test-only install.
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
 
 COPY . .
+RUN npm run build-assets
 
 # Version stamped into the binary. Defaults to package.json so a plain
 # `docker build` matches the npm build; CI passes the git tag via
 # `--build-arg VERSION=$TAG` to keep the image in sync with releases.
+ARG TARGETOS TARGETARCH
 ARG VERSION
-RUN npm run build-assets \
-    && go build -ldflags="-s -w -X goyt/internal/api.Version=${VERSION:-$(node -p "require('./package.json').version")}" \
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
+    go build -ldflags="-s -w -X goyt/internal/api.Version=${VERSION:-$(node -p "require('./package.json').version")}" \
         -o goyt ./cmd/goyt
 
 # Runtime stage.
